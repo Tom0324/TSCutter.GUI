@@ -122,47 +122,6 @@ jobs:
             msystem: MINGW64
             msys_root: mingw64
             msys_packages: mingw-w64-x86_64-binutils mingw-w64-x86_64-gcc mingw-w64-x86_64-libiconv
-          - rid: win-arm64
-            platform: win-arm64
-            runner: windows-11-arm
-            ffmpeg_url_env: FFMPEG_RUNTIME_WIN_ARM64_URL
-            graphics_url_env: GRAPHICS_SDK_WIN_ARM64_URL
-            msystem: CLANGARM64
-            msys_root: clangarm64
-            msys_packages: mingw-w64-clang-aarch64-clang mingw-w64-clang-aarch64-libc++ mingw-w64-clang-aarch64-libiconv
-          # glibc 版在 Ubuntu 24.04 上构建，FFmpeg 静态 SDK 同样在 24.04 或更早的系统上构建。
-          - rid: linux-x64
-            platform: linux-x64
-            runner: ubuntu-24.04
-            ffmpeg_url_env: FFMPEG_RUNTIME_LINUX_X64_URL
-            graphics_url_env: GRAPHICS_SDK_LINUX_X64_URL
-          - rid: linux-arm64
-            platform: linux-arm64
-            runner: ubuntu-24.04-arm
-            ffmpeg_url_env: FFMPEG_RUNTIME_LINUX_ARM64_URL
-            graphics_url_env: GRAPHICS_SDK_LINUX_ARM64_URL
-          - rid: linux-musl-x64
-            platform: linux-musl-x64
-            runner: ubuntu-24.04
-            ffmpeg_url_env: FFMPEG_RUNTIME_LINUX_MUSL_X64_URL
-            graphics_url_env: GRAPHICS_SDK_LINUX_MUSL_X64_URL
-            musl: true
-          - rid: linux-musl-arm64
-            platform: linux-musl-arm64
-            runner: ubuntu-24.04-arm
-            ffmpeg_url_env: FFMPEG_RUNTIME_LINUX_MUSL_ARM64_URL
-            graphics_url_env: GRAPHICS_SDK_LINUX_MUSL_ARM64_URL
-            musl: true
-          - rid: osx-arm64
-            platform: mac-arm64
-            runner: macos-15
-            ffmpeg_url_env: FFMPEG_RUNTIME_OSX_ARM64_URL
-            graphics_url_env: GRAPHICS_SDK_OSX_ARM64_URL
-          - rid: osx-x64
-            platform: mac-x64
-            runner: macos-15-intel
-            ffmpeg_url_env: FFMPEG_RUNTIME_OSX_X64_URL
-            graphics_url_env: GRAPHICS_SDK_OSX_X64_URL
     runs-on: ${{ matrix.runner }}
     env:
       PACKAGE_ZIP: TSCutter.GUI_${{ needs.release-info.outputs.stage }}_${{ matrix.rid }}_${{ needs.release-info.outputs.version }}.zip
@@ -713,7 +672,7 @@ jobs:
           root = os.environ["GITHUB_WORKSPACE"]
           version = "${{ needs.release-info.outputs.version }}"
           tag = "${{ needs.release-info.outputs.tag }}"
-          rids = ["win-x64", "win-arm64", "linux-x64", "linux-arm64", "linux-musl-x64", "linux-musl-arm64", "osx-arm64", "osx-x64"]
+          rids = ["win-x64"]
           cli_platforms = ["win-x64", "win-arm64", "linux-x64", "linux-arm64", "osx-arm64", "osx-x64"]
           assets = {}
           sums = []
