@@ -35,7 +35,9 @@ internal sealed unsafe class HevcMp4PacketConverter : IDisposable
             return false;
         var count = extra[22];
         var position = 23;
-        var vps = sps = pps = false;
+        var vps = false;
+        var sps = false;
+        var pps = false;
         for (var i = 0; i < count; i++)
         {
             if (position + 3 > extra.Length)
