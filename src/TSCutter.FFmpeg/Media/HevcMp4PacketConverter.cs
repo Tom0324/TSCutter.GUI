@@ -10,14 +10,58 @@ namespace TSCutter.FFmpeg.Media;
 internal sealed unsafe class HevcMp4PacketConverter : IDisposable
 {
     private readonly Packet converted = new();
+    private readonly int stripLengthSize;
+
+    private HevcMp4PacketConverter(int stripLengthSize = 0) => this.stripLengthSize = stripLengthSize;
 
     public static HevcMp4PacketConverter? Create(AVCodecParameters* parameters)
     {
         var extra = new ReadOnlySpan<byte>(parameters->extradata, parameters->extradata_size);
-        if (!extra.StartsWith((ReadOnlySpan<byte>)[0, 0, 1]) && !extra.StartsWith((ReadOnlySpan<byte>)[0, 0, 0, 1]))
-            return null;
-        SetExtradata(parameters, CreateConfiguration(parameters));
-        return new HevcMp4PacketConverter();
+        if (extra.StartsWith((ReadOnlySpan<byte>)[0, 0, 1]) || extra.StartsWith((ReadOnlySpan<byte>)[0, 0, 0, 1]))
+        {
+            SetExtradata(parameters, CreateConfiguration(parameters));
+            return new HevcMp4PacketConverter();
+        }
+        // MP4 源的 hvcC 已含完整 VPS/SPS/PPS 时，输出包不再重复写带内参数集。
+        // 部分 Android 硬解器会在后续关键帧遇到新 SPS 时重配输出格式并短暂黑屏。
+        if (HasConfigurationParameterSets(extra))
+            return new HevcMp4PacketConverter((extra[21] & 3) + 1);
+        return null;
+    }
+
+    private static bool HasConfigurationParameterSets(ReadOnlySpan<byte> extra)
+    {
+        if (extra.Length < 23)
+            return false;
+        var count = extra[22];
+        var position = 23;
+        var vps = sps = pps = false;
+        for (var i = 0; i < count; i++)
+        {
+            if (position + 3 > extra.Length)
+                return false;
+            var type = extra[position] & 0x3F;
+            position++;
+            var nalCount = BinaryPrimitives.ReadUInt16BigEndian(extra[position..]);
+            position += 2;
+            if (nalCount > 0)
+            {
+                vps |= type == 32;
+                sps |= type == 33;
+                pps |= type == 34;
+            }
+            for (var j = 0; j < nalCount; j++)
+            {
+                if (position + 2 > extra.Length)
+                    return false;
+                var size = BinaryPrimitives.ReadUInt16BigEndian(extra[position..]);
+                position += 2;
+                if (size > extra.Length - position)
+                    return false;
+                position += size;
+            }
+        }
+        return vps && sps && pps;
     }
 
     /// <summary>按 Annex B 形式的参数集生成配置记录（hvcC）并替换附加数据；样本已是长度前缀格式，不需要转换。</summary>
@@ -42,6 +86,8 @@ internal sealed unsafe class HevcMp4PacketConverter : IDisposable
 
     public AVPacket* Convert(AVPacket* source)
     {
+        if (stripLengthSize != 0)
+            return StripInBandParameterSets(source);
         var data = new ReadOnlySpan<byte>(source->data, source->size);
         var remaining = data;
         var size = 0;
@@ -60,6 +106,39 @@ internal sealed unsafe class HevcMp4PacketConverter : IDisposable
             BinaryPrimitives.WriteInt32BigEndian(destination, nal.Length);
             nal.CopyTo(destination[4..]);
             destination = destination[(4 + nal.Length)..];
+        }
+        return output;
+    }
+
+    private AVPacket* StripInBandParameterSets(AVPacket* source)
+    {
+        var data = new ReadOnlySpan<byte>(source->data, source->size);
+        var size = 0;
+        foreach (var range in VideoBitstream.EnumerateNals(data, stripLengthSize))
+        {
+            var nal = data[range];
+            if (VideoBitstream.NalType(nal, true) is 32 or 33 or 34)
+                continue;
+            size = checked(size + stripLengthSize + nal.Length);
+        }
+        if (size == 0)
+            throw FFmpegException.FromErrorCode(FF.AVERROR_INVALIDDATA);
+        converted.Unref();
+        AVPacket* output = converted;
+        FFmpegException.Check(FF.av_new_packet(output, size));
+        FFmpegException.Check(FF.av_packet_copy_props(output, source));
+        var destination = new Span<byte>(output->data, size);
+        foreach (var range in VideoBitstream.EnumerateNals(data, stripLengthSize))
+        {
+            var nal = data[range];
+            if (VideoBitstream.NalType(nal, true) is 32 or 33 or 34)
+                continue;
+            var length = nal.Length;
+            for (var i = 0; i < stripLengthSize; i++)
+                destination[i] = (byte)(length >> (8 * (stripLengthSize - 1 - i)));
+            destination = destination[stripLengthSize..];
+            nal.CopyTo(destination);
+            destination = destination[length..];
         }
         return output;
     }
