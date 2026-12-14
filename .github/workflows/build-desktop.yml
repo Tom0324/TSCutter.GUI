@@ -742,7 +742,7 @@ jobs:
           manifest = {
               "version": version,
               "tag": tag,
-              "releaseNotesUrl": "https://github.com/nilaoda/TSCutter.GUI/releases/tag/" + tag,
+              "releaseNotesUrl": "https://github.com/Tom0324/TSCutter.GUI/releases/tag/" + tag,
               "assets": assets,
           }
           with open(os.path.join(root, "update-manifest.json"), "w", encoding="utf-8") as target:
